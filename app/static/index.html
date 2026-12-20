@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Expense Tracker</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --muted:#94a3b8; --text:#f8fafc; --accent:#3b82f6; --green:#22c55e; --red:#ef4444; --amber:#f59e0b; --border:#334155; }
+    * { box-sizing:border-box; font-family:system-ui,-apple-system,sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); padding:20px; }
+    .container { max-width:1050px; margin:0 auto; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px; margin-bottom:18px; }
+    h1,h2,h3 { margin:0 0 12px; }
+    .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:14px; }
+    .two-col { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:18px; }
+    input,select,button { width:100%; padding:10px; border-radius:8px; border:1px solid var(--border); background:#0f172a; color:var(--text); margin-bottom:10px; font-size:14px; }
+    button { background:var(--accent); border:none; cursor:pointer; font-weight:600; }
+    button:hover { opacity:0.9; }
+    .btn-sm { width:auto; padding:6px 12px; margin:0; font-size:13px; }
+    .btn-danger { background:var(--red); }
+    .btn-secondary { background:#475569; }
+    .topbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:18px; }
+    .stat-label { font-size:13px; color:var(--muted); }
+    .stat-val { font-size:24px; font-weight:700; margin-top:4px; }
+    .green { color:var(--green); } .red { color:var(--red); } .amber { color:var(--amber); }
+    .hidden { display:none; }
+    .alert { padding:10px 14px; border-radius:8px; margin-bottom:10px; font-size:14px; }
+    .alert-warning { background:rgba(245,158,11,0.15); border:1px solid var(--amber); color:#fde68a; }
+    .alert-exceeded { background:rgba(239,68,68,0.15); border:1px solid var(--red); color:#fecaca; }
+    table { width:100%; border-collapse:collapse; font-size:14px; }
+    th,td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--border); }
+    th { color:var(--muted); font-weight:600; }
+    .bar-bg { background:#0f172a; height:8px; border-radius:99px; overflow:hidden; margin-top:6px; }
+    .bar-fill { height:100%; background:var(--accent); }
+    .msg { font-size:13px; margin-bottom:10px; color:#fca5a5; }
+    a { color:#60a5fa; text-decoration:none; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div id="auth-view" class="card" style="max-width:420px;margin:40px auto;">
+    <h2 id="auth-title">Login to Expense Tracker</h2>
+    <div id="auth-msg" class="msg"></div>
+    <form id="auth-form">
+      <div id="register-fields" class="hidden">
+        <input id="full_name" placeholder="Full Name" />
+        <input id="currency" placeholder="Currency (e.g. INR, USD)" value="INR" />
+      </div>
+      <input id="email" type="email" placeholder="Email" required />
+      <input id="password" type="password" placeholder="Password (min 8 chars)" required />
+      <button type="submit" id="auth-submit">Login</button>
+    </form>
+    <button type="button" class="btn-secondary" id="toggle-auth">Need an account? Register</button>
+  </div>
+
+  <div id="app-view" class="hidden">
+    <div class="topbar">
+      <div>
+        <h1>Expense Tracker</h1>
+        <span id="user-info" style="color:var(--muted);font-size:14px;"></span>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;">
+        <a href="/docs" target="_blank">API Docs</a>
+        <button class="btn-sm btn-secondary" onclick="logout()">Logout</button>
+      </div>
+    </div>
+
+    <div id="alerts-box"></div>
+
+    <div class="row">
+      <div class="card"><div class="stat-label">Current Balance</div><div class="stat-val" id="s-bal">0</div></div>
+      <div class="card"><div class="stat-label">Total Income</div><div class="stat-val green" id="s-inc">0</div></div>
+      <div class="card"><div class="stat-label">Total Expenses</div><div class="stat-val red" id="s-exp">0</div></div>
+      <div class="card"><div class="stat-label">This Month's Spending</div><div class="stat-val amber" id="s-mon">0</div></div>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <h3>Add Expense</h3>
+        <form id="expense-form">
+          <input id="exp-title" placeholder="Title (e.g. Groceries)" required />
+          <input id="exp-amount" type="number" step="0.01" min="0.01" placeholder="Amount" required />
+          <select id="exp-cat" required></select>
+          <select id="exp-pay">
+            <option value="upi">UPI</option>
+            <option value="cash">Cash</option>
+            <option value="debit_card">Debit Card</option>
+            <option value="credit_card">Credit Card</option>
+            <option value="bank_transfer">Bank Transfer</option>
+            <option value="other">Other</option>
+          </select>
+          <input id="exp-date" type="date" required />
+          <input id="exp-desc" placeholder="Description (optional)" />
+          <button type="submit">Add Expense</button>
+        </form>
+      </div>
+
+      <div>
+        <div class="card">
+          <h3>Add Income</h3>
+          <form id="income-form">
+            <input id="inc-title" placeholder="Title (e.g. Salary / Allowance)" required />
+            <input id="inc-amount" type="number" step="0.01" min="0.01" placeholder="Amount" required />
+            <input id="inc-source" placeholder="Source (e.g. Freelance, Job)" required />
+            <input id="inc-date" type="date" required />
+            <button type="submit">Add Income</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Set Monthly Budget</h3>
+          <form id="budget-form">
+            <select id="bud-cat"></select>
+            <input id="bud-amount" type="number" step="0.01" min="1" placeholder="Monthly Limit" required />
+            <input id="bud-thresh" type="number" min="1" max="100" value="80" placeholder="Alert Threshold %" required />
+            <button type="submit">Save Budget</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Active Budgets (This Month)</h3>
+      <div id="budgets-list" style="color:var(--muted);font-size:14px;">No budgets set yet.</div>
+    </div>
+
+    <div class="card">
+      <div class="topbar" style="margin-bottom:10px;">
+        <h3 style="margin:0;">Recent Expenses</h3>
+        <input id="search-box" placeholder="Search expenses..." style="width:220px;margin:0;" oninput="loadExpenses()" />
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>Date</th><th>Title</th><th>Category</th><th>Method</th><th>Amount</th><th></th></tr></thead>
+          <tbody id="exp-table"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = "/api/v1";
+let isRegister = false;
+let userCurrency = "INR";
+
+const todayStr = () => new Date().toISOString().split("T")[0];
+document.getElementById("exp-date").value = todayStr();
+document.getElementById("inc-date").value = todayStr();
+
+function getToken() { return localStorage.getItem("token"); }
+
+async function apiFetch(path, options = {}) {
+  const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+  if (getToken()) headers["Authorization"] = "Bearer " + getToken();
+  const res = await fetch(API + path, { ...options, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401 && getToken()) { localStorage.removeItem("token"); showAuth(); }
+    throw new Error(data.detail || "Request failed");
+  }
+  return data;
+}
+
+document.getElementById("toggle-auth").onclick = () => {
+  isRegister = !isRegister;
+  document.getElementById("register-fields").classList.toggle("hidden", !isRegister);
+  document.getElementById("auth-title").textContent = isRegister ? "Create Account" : "Login to Expense Tracker";
+  document.getElementById("auth-submit").textContent = isRegister ? "Register" : "Login";
+  document.getElementById("toggle-auth").textContent = isRegister ? "Already have an account? Login" : "Need an account? Register";
+  document.getElementById("auth-msg").textContent = "";
+};
+
+document.getElementById("auth-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById("auth-msg");
+  msg.textContent = "";
+  const email = document.getElementById("email").value;
+  const password = document.getElementById("password").value;
+  try {
+    if (isRegister) {
+      await apiFetch("/auth/register", {
+        method: "POST",
+        body: JSON.stringify({
+          email, password,
+          full_name: document.getElementById("full_name").value || "User",
+          currency: document.getElementById("currency").value || "INR"
+        })
+      });
+    }
+    const tok = await apiFetch("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+    localStorage.setItem("token", tok.access_token);
+    await initApp();
+  } catch (err) {
+    msg.textContent = err.message;
+  }
+};
+
+async function logout() {
+  try { await apiFetch("/auth/logout", { method: "POST" }); } catch (_) {}
+  localStorage.removeItem("token");
+  showAuth();
+}
+
+function showAuth() {
+  document.getElementById("auth-view").classList.remove("hidden");
+  document.getElementById("app-view").classList.add("hidden");
+}
+
+function fmt(val) { return `${userCurrency} ${Number(val || 0).toFixed(2)}`; }
+
+async function loadCategories() {
+  const cats = await apiFetch("/categories");
+  const expSel = document.getElementById("exp-cat");
+  const budSel = document.getElementById("bud-cat");
+  expSel.innerHTML = cats.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+  budSel.innerHTML = `<option value="">Overall Monthly Budget</option>` + cats.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
+}
+
+async function loadDashboard() {
+  const d = await apiFetch("/dashboard");
+  document.getElementById("s-bal").textContent = fmt(d.current_balance);
+  document.getElementById("s-inc").textContent = fmt(d.total_income);
+  document.getElementById("s-exp").textContent = fmt(d.total_expenses);
+  document.getElementById("s-mon").textContent = fmt(d.monthly_expenses);
+
+  const box = document.getElementById("alerts-box");
+  box.innerHTML = d.active_budget_alerts.map(a =>
+    `<div class="alert alert-${a.alert_level}">${a.alert_message}</div>`
+  ).join("");
+}
+
+async function loadBudgets() {
+  const budgets = await apiFetch("/budgets");
+  const el = document.getElementById("budgets-list");
+  if (!budgets.length) { el.innerHTML = "No budgets set for this month."; return; }
+  el.innerHTML = budgets.map(b => {
+    const pct = Math.min(b.percentage_used, 100);
+    const color = b.alert_level === "exceeded" ? "var(--red)" : b.alert_level === "warning" ? "var(--amber)" : "var(--green)";
+    return `<div style="margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;">
+        <strong>${b.category_name}</strong>
+        <span>${fmt(b.amount_spent)} / ${fmt(b.budget_amount)} (${b.percentage_used}%)</span>
+      </div>
+      <div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:${color};"></div></div>
+    </div>`;
+  }).join("");
+}
+
+async function loadExpenses() {
+  const q = document.getElementById("search-box").value.trim();
+  const data = await apiFetch("/expenses" + (q ? `?search=${encodeURIComponent(q)}` : ""));
+  const tbody = document.getElementById("exp-table");
+  if (!data.items.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="color:var(--muted);">No expenses found.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = data.items.map(e => `<tr>
+    <td>${e.expense_date}</td>
+    <td>${e.title}</td>
+    <td>${e.category_name}</td>
+    <td>${e.payment_method.replace("_", " ")}</td>
+    <td>${fmt(e.amount)}</td>
+    <td><button class="btn-sm btn-danger" onclick="delExpense(${e.id})">Delete</button></td>
+  </tr>`).join("");
+}
+
+async function delExpense(id) {
+  await apiFetch(`/expenses/${id}`, { method: "DELETE" });
+  await refreshAll();
+}
+
+document.getElementById("expense-form").onsubmit = async (e) => {
+  e.preventDefault();
+  await apiFetch("/expenses", {
+    method: "POST",
+    body: JSON.stringify({
+      title: document.getElementById("exp-title").value,
+      amount: document.getElementById("exp-amount").value,
+      category_id: Number(document.getElementById("exp-cat").value),
+      payment_method: document.getElementById("exp-pay").value,
+      expense_date: document.getElementById("exp-date").value,
+      description: document.getElementById("exp-desc").value || null
+    })
+  });
+  e.target.reset();
+  document.getElementById("exp-date").value = todayStr();
+  await refreshAll();
+};
+
+document.getElementById("income-form").onsubmit = async (e) => {
+  e.preventDefault();
+  await apiFetch("/income", {
+    method: "POST",
+    body: JSON.stringify({
+      title: document.getElementById("inc-title").value,
+      amount: document.getElementById("inc-amount").value,
+      source: document.getElementById("inc-source").value,
+      income_date: document.getElementById("inc-date").value
+    })
+  });
+  e.target.reset();
+  document.getElementById("inc-date").value = todayStr();
+  await refreshAll();
+};
+
+document.getElementById("budget-form").onsubmit = async (e) => {
+  e.preventDefault();
+  const now = new Date();
+  const catVal = document.getElementById("bud-cat").value;
+  try {
+    await apiFetch("/budgets", {
+      method: "POST",
+      body: JSON.stringify({
+        category_id: catVal ? Number(catVal) : null,
+        year: now.getFullYear(),
+        month: now.getMonth() + 1,
+        amount: document.getElementById("bud-amount").value,
+        alert_threshold_percent: document.getElementById("bud-thresh").value
+      })
+    });
+    e.target.reset();
+    document.getElementById("bud-thresh").value = "80";
+    await refreshAll();
+  } catch (err) {
+    alert(err.message);
+  }
+};
+
+async function refreshAll() {
+  await Promise.all([loadDashboard(), loadBudgets(), loadExpenses()]);
+}
+
+async function initApp() {
+  const me = await apiFetch("/users/me");
+  userCurrency = me.currency || "INR";
+  document.getElementById("user-info").textContent = `${me.full_name} (${me.email})`;
+  document.getElementById("auth-view").classList.add("hidden");
+  document.getElementById("app-view").classList.remove("hidden");
+  await loadCategories();
+  await refreshAll();
+}
+
+if (getToken()) { initApp().catch(showAuth); }
+</script>
+</body>
+</html>
